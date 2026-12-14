@@ -1,11 +1,11 @@
 [build-system]
-requires = ["setuptools>=69"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "twinsky-engine"
-version = "0.1.0"
-description = "BaZi (Four Pillars) charts, 36-point Ashtakoota matching and a NASA JPL DE440 ephemeris, MIT-licensed"
+version = "0.2.0"
+description = "BaZi and Jyotish, divisional charts, dashas, strengths, compatibility and PDF reports on JPL DE440"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md", "src/twinsky_engine/_vendor/dashaflow/LICENSE"]
@@ -21,16 +21,17 @@ classifiers = [
 ]
 # Upgrade skyfield/jplephem deliberately: results can move by fractions of an arcsecond.
 dependencies = [
-    "jplephem>=2.24,<3",
-    "lunar-python>=1.4.8,<2",
+    "jplephem==2.24",
+    "lunar-python==1.4.8",
     "numpy>=2.0",
     "pytz>=2024.1",
-    "skyfield>=1.53,<2",
-    "timezonefinder>=8.0",
+    "skyfield==1.53",
+    "timezonefinder>=8.0,<9",
 ]
 
 [project.optional-dependencies]
-test = ["pytest>=8"]
+pdf = ["reportlab>=4,<5"]
+test = ["pytest>=8", "reportlab>=4,<5", "pypdf>=5"]
 
 [project.urls]
 Homepage = "https://twinsky-ai.com/?utm_source=pypi&utm_medium=project&utm_campaign=engine"

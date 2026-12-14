@@ -1,3 +1,9 @@
-# dashaflow tables
+# DashaFlow
 
-`constants.py`, `matchmaking.py` and `nakshatra.py` come from dashaflow 1.1.0 by Adarsh J (MIT, `LICENSE`, `UPSTREAM.md`). Their imports now point at `twinsky_engine.ephemeris`; Ashtakoota uses dashaflow's Varna, Tara, Gana, Bhakoot and Nadi rules and its own Yoni, Vashya and Graha Maitri tables (`twinsky_engine/ashtakoota.py`).
+Based on DashaFlow 1.1.0 by Adarsh J. The original MIT notice is in
+[LICENSE](LICENSE). See [UPSTREAM.md](UPSTREAM.md) for the source revision.
+
+TwinSky uses its own Skyfield and JPL DE440 implementation, shared calculation
+lock, sidereal profiles, divisional methods, solar-year periods, strength inputs,
+Ashtakavarga and avastha adjustments. The public package redirects imports
+into twinsky_engine. No Swiss Ephemeris runtime or JHora software is bundled.

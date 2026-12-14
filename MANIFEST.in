@@ -1,0 +1,4 @@
+include README.zh-CN.md
+include docs/ACCURACY.md docs/JHORA_PARITY.md docs/twinsky-banner.png docs/sample-bazi.svg
+include examples/quickstart.py examples/sample_chart.py examples/jyotish_report.py examples/fictional-jyotish.pdf
+include tests/golden.json tests/summary.py tests/test_golden.py tests/test_jyotish.py

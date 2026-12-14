@@ -10,99 +10,76 @@
 
 # TwinSky Engine
 
-**BaZi (Four Pillars) charts, 36-point Ashtakoota matching and a NASA JPL ephemeris for Python. MIT-licensed, no Swiss Ephemeris.**
+**Cast BaZi and Jyotish from one local birth time.** The Python package calculates 20 charts including D1, 12 dasha systems, planetary and house strengths, cross-chart contacts and 36-point Ashtakoota matching. Generate an eleven-page PDF on your own machine.
 
-> **Want the reading, not just the numbers?** [TwinSky](https://twinsky-ai.com/?utm_source=github&utm_medium=readme&utm_campaign=engine) casts your BaZi and Jyotish (Vedic) charts side by side for free, then lets you ask an AI about your career, relationships and timing, with every answer pointing back to your chart. This engine is the open part of it.
+[中文说明](README.zh-CN.md) · [Fictional 11-page report](examples/fictional-jyotish.pdf) · [Methods and known differences](docs/JHORA_PARITY.md) · [Use TwinSky online](https://twinsky-ai.com/?utm_source=github&utm_medium=readme&utm_campaign=engine)
 
-[中文说明](README.zh-CN.md) · [Accuracy](docs/ACCURACY.md) · [Get your free chart on TwinSky](https://twinsky-ai.com/?utm_source=github&utm_medium=readme&utm_campaign=engine)
+## Try it locally
 
-<p align="center"><img src="docs/sample-bazi.svg" alt="A BaZi chart drawn by twinsky_engine: four pillars, hidden stems, Ten Gods, minor and luck pillars" width="460"></p>
+Use Python 3.11 or later in a virtual environment. From a checkout of this repository run
+
+```sh
+python -m pip install '.[pdf]'
+python -m twinsky_engine.fetch
+python examples/jyotish_report.py
+```
+
+The last command rebuilds the fictional sample in `examples/`. The fetch command downloads an approximately 83 MB JPL DE440 excerpt and verifies its SHA-256. Set `TWINSKY_EPHE_PATH` to use a directory other than `~/.twinsky-engine`. BaZi works without this download. Install with `python -m pip install .` if you do not need PDF generation.
 
 ```python
-from twinsky_engine import birth, bazi_chart, ashtakoota, render_bazi_chart
+from pathlib import Path
+from twinsky_engine import (
+    birth, dual_chart, jhora_systems, build_strength_graph,
+    render_vedic_svg, render_varga_chart, report_pdf,
+)
 
-me = birth("1994-05-12T09:30", lat=1.29, lng=103.85, gender="female", timezone="Asia/Singapore")
-chart = bazi_chart(me)
-chart.pillars        # {'year': '甲戌', 'month': '己巳', 'day': '戊戌', 'hour': '丙辰'}
-chart.day_master     # '戊'
-chart.da_yun[0]      # first luck pillar, with its start and end years
-svg = render_bazi_chart(chart)   # the picture above (examples/sample_chart.py)
-
-him = birth("1985-12-01T23:40", lat=40.71, lng=-74.01, gender="male", timezone="America/New_York")
-ashtakoota(him, me, groom_timezone="America/New_York", bride_timezone="Asia/Singapore")["total"]   # 27.0 of 36
+zone = "Asia/Singapore"
+value = birth("1994-05-12T09:30", lat=1.29, lng=103.85, gender="female", timezone=zone)
+chart = dual_chart(value, timezone=zone, annual_years=(2025, 2035))
+print(chart.bazi.pillars)                 # 甲戌 己巳 戊戌 丙辰
+print(chart.vedic.lagna_rasi)            # gemini
+print(chart.vedic.vargas["d9"]["lagna"]["rasi"])  # libra
+print(jhora_systems(chart.vedic)["panchanga"])
+print(build_strength_graph(chart.vedic).value("SB_SUN_TOTAL"))
+Path("natal.svg").write_text(render_vedic_svg(chart.vedic), encoding="utf-8")
+Path("d9.svg").write_text(render_varga_chart(chart.vedic, "d9"), encoding="utf-8")
+Path("singapore.pdf").write_bytes(report_pdf(chart.vedic, fictional=True))
 ```
-
-## What's inside
-
-| Module | What it does |
-|---|---|
-| BaZi 八字 | Four pillars with month boundaries at the exact solar terms; hidden stems, Ten Gods, 司令; luck pillars 大运 with their start age, annual 流年 and minor 小运 pillars; month and day calendars |
-| True solar time | Longitude correction (default), standard time, or longitude plus the equation of time; IANA time zones with historical daylight saving |
-| Ashtakoota | 36-point Guna Milan from the two natal Moons (True Chitra ayanamsa): Varna, Vashya, Tara, Yoni, Graha Maitri, Gana, Bhakoot, Nadi |
-| Chart drawings | SVG for the BaZi chart and its details |
-| `twinsky_engine.ephemeris` | A pyswisseph-compatible subset (`calc_ut`, `julday`, `set_sid_mode`, `houses_ex`, `rise_trans`, `get_ayanamsa_ut`, …) on Skyfield + NASA JPL DE440, usable on its own |
-
-## What TwinSky adds on top
-
-The engine gives you the chart. [TwinSky](https://twinsky-ai.com/?utm_source=github&utm_medium=readme&utm_campaign=engine) is the product built on it:
-
-- **Two systems for one question**: BaZi for the overall pattern, Jyotish with its divisional charts and dashas for the specific area you ask about.
-- **Answers you can check**: the AI reads the computed chart, and every claim links to the pillar, house or period it comes from.
-- **Free to start**: charts, the daily outlook, day picking and guides are free; asking the AI uses points, with free points on sign-up.
-- Five languages: English, 简体中文, 繁體中文, 日本語, 한국어.
-
-**[Cast your free chart →](https://twinsky-ai.com/?utm_source=github&utm_medium=readme&utm_campaign=engine)**
-
-## Install
-
-```bash
-pip install git+https://github.com/lllgjskdk/twinsky-engine
-python -m twinsky_engine.fetch    # once, for the Moon and the ephemeris: the DE440 excerpt (about 80 MB) into ~/.twinsky-engine
-```
-
-BaZi needs no download. Set `TWINSKY_EPHE_PATH` to keep the ephemeris elsewhere.
 
 ## Command line
 
-```bash
+```sh
 python -m twinsky_engine 1994-05-12T09:30 --lat 1.29 --lng 103.85 --gender female --summary
+python -m twinsky_engine 1994-05-12T09:30 --lat 1.29 --lng 103.85 --gender female --dual > chart.json
+python -m twinsky_engine 1994-05-12T09:30 --lat 1.29 --lng 103.85 --gender female --pdf chart.pdf
 python -m twinsky_engine 1985-12-01T23:40 --lat 40.71 --lng -74.01 --gender male \
     --match 1994-05-12T09:30 --match-lat 1.29 --match-lng 103.85
 ```
 
-The time zone is looked up from the coordinates when `--timezone` is omitted.
+Enter local civil time without an offset. You can supply an IANA `--timezone` or let the tool infer one from coordinates. The CLI writes the PDF to a new file and refuses to overwrite an existing one. **JSON and PDF output contain the birth time and coordinates.** Share only fictional cases in public issues.
 
-## Why
+## Calculation interfaces
 
-| | License | Ephemeris |
-|---|---|---|
-| **TwinSky Engine** | MIT | JPL DE440 (public data) via Skyfield (MIT) |
-| Libraries built on Swiss Ephemeris | AGPL-3.0 or a paid Swiss Ephemeris license | Swiss Ephemeris |
+| Need | Python interface |
+|---|---|
+| BaZi | `bazi_chart`, `bazi_supplement`, `render_bazi_chart` and the calendars in `twinsky_engine.bazi` |
+| Jyotish | `vedic_chart` returns D1, 19 other vargas, houses, karakas, avasthas, yogas and three Vimshottari levels |
+| Additional tables | `jhora_systems` adds panchanga, Arudhas, Pindas, Vaiseshikamsa, eleven more dashas and Kalachakra details |
+| Strengths | `build_strength_graph` computes Shadbala, Ishta/Kashta, Bhava Bala and Vimsopaka separately from the base chart |
+| Timing | `transit_snapshot` and `twinsky_engine.time_range.analyze_time_range` |
+| Two charts | `ashtakoota` for two exact births, `pair_ashtakoota` for two bundles and `cross_chart_facts` for contacts between them |
+| Drawings | `render_vedic_svg` and `render_varga_chart` produce SVG. `render_vedic_chart` includes HTML period cards. See also the [BaZi drawing](docs/sample-bazi.svg). |
 
-You can use it in closed-source and commercial products. After the one-time ephemeris download nothing calls a network service.
+The engine uses Skyfield and NASA JPL DE440. See [accuracy notes](docs/ACCURACY.md) and [third-party notices](THIRD_PARTY_NOTICES.md). JHora 8 is a comparison reference. The Moola ordering for tied signs is still experimental. The package runs offline after setup, without an account, hosted AI or Swiss Ephemeris.
 
-## Tests
+## Local verification
 
-```bash
-pip install -e .[test]
+```sh
+python -m pip install -e '.[test]'
 python -m twinsky_engine.fetch
-pytest
+python -m pytest -q
 ```
 
-`tests/golden.json` holds results the TwinSky app gave for four fictional births: BaZi digests, natal Moon longitudes and two Ashtakoota scores. The tests recompute them here.
+The suite uses fictional examples and checks the twenty diagrams and every printed subperiod date. Tests requiring DE440 are skipped if the excerpt is missing. The engine implements traditional calculations. Agreement between programs does not validate predictions.
 
-## Credits
-
-- [lunar-python](https://github.com/6tail/lunar-python) by 6tail (MIT) for the Chinese calendar.
-- [Skyfield](https://rhodesmill.org/skyfield/) and [jplephem](https://github.com/brandon-rhodes/python-jplephem) by Brandon Rhodes (MIT); NASA JPL's DE440 ephemeris.
-- Three table modules of [dashaflow](https://github.com/adarshj322/dashaflow) by Adarsh J (MIT), see `src/twinsky_engine/_vendor/dashaflow/NOTICE.md`.
-
-See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-
-## A note on use
-
-BaZi and Ashtakoota are traditional systems of interpretation. The engine computes them carefully; it does not make predictions true. Please don't use it for medical, legal or financial decisions.
-
-## License
-
-MIT, © 2026 Dreamie Tech Limited. See [LICENSE](LICENSE). Made by the team behind [TwinSky](https://twinsky-ai.com/?utm_source=github&utm_medium=readme&utm_campaign=engine).
+[MIT](LICENSE) · © 2026 Dreamie Tech Limited

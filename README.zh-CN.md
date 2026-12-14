@@ -10,56 +10,77 @@
 
 # TwinSky Engine
 
-**Python 的八字排盘、36 分合婚（Ashtakoota）与 NASA JPL 星历。MIT 许可，不依赖 Swiss Ephemeris。**
+**同一个出生时刻，在本地排出八字和印度占星双盘。** 支持含本命盘在内的 20 张盘、12 套运期、六力与宫力、双人合盘、36 分合婚和 11 页印占 PDF。
 
-> **想要解读，而不只是盘面？** 在 [TwinSky](https://twinsky-ai.com/?utm_source=github&utm_medium=readme_zh&utm_campaign=engine) 免费排出你的八字与印度占星双盘，再用自己的命盘向 AI 提问事业、感情与时机；每个回答都标出依据来自盘上的哪一柱、哪一宫、哪一段运。本仓库是它开源的那一部分。
+[English](README.md) · [虚构命例的 11 页样张](examples/fictional-jyotish.pdf) · [计算口径和已知差异](docs/JHORA_PARITY.md) · [在线排盘](https://twinsky-ai.com/?utm_source=github&utm_medium=readme_zh&utm_campaign=engine)
 
-[English](README.md) · [准确度说明](docs/ACCURACY.md) · [去 TwinSky 免费排盘](https://twinsky-ai.com/?utm_source=github&utm_medium=readme_zh&utm_campaign=engine)
+## 本地运行
 
-<p align="center"><img src="docs/sample-bazi.svg" alt="twinsky_engine 画出的八字盘：四柱、藏干十神、小运与大运" width="460"></p>
+使用 Python 3.11 或更高版本。在虚拟环境中进入仓库根目录，执行以下命令。
+
+```sh
+python -m pip install '.[pdf]'
+python -m twinsky_engine.fetch
+python examples/jyotish_report.py
+```
+
+最后一条命令会用虚构命例重新生成仓库里的 PDF 样张。印占和合婚首次使用前需下载约 83 MB 的 NASA JPL DE440 星历节选。下载工具会校验 SHA-256，默认目录为 `~/.twinsky-engine`，可用 `TWINSKY_EPHE_PATH` 指定。只算八字可跳过星历下载。无需生成 PDF 时可用 `python -m pip install .` 安装。
 
 ```python
-from twinsky_engine import birth, bazi_chart, ashtakoota, render_bazi_chart
+from pathlib import Path
+from twinsky_engine import (
+    birth, dual_chart, jhora_systems, build_strength_graph,
+    render_vedic_svg, render_varga_chart, report_pdf,
+)
 
-me = birth("1994-05-12T09:30", lat=1.29, lng=103.85, gender="female", timezone="Asia/Singapore")
-chart = bazi_chart(me)
-chart.pillars        # {'year': '甲戌', 'month': '己巳', 'day': '戊戌', 'hour': '丙辰'}
-svg = render_bazi_chart(chart)
-
-him = birth("1985-12-01T23:40", lat=40.71, lng=-74.01, gender="male", timezone="America/New_York")
-ashtakoota(him, me, groom_timezone="America/New_York", bride_timezone="Asia/Singapore")["total"]   # 27.0 / 36
+zone = "Asia/Singapore"
+value = birth("1994-05-12T09:30", lat=1.29, lng=103.85, gender="female", timezone=zone)
+chart = dual_chart(value, timezone=zone, annual_years=(2025, 2035))
+print(chart.bazi.pillars)              # 甲戌 己巳 戊戌 丙辰
+print(chart.vedic.lagna_rasi)         # gemini
+print(chart.vedic.vargas["d9"]["lagna"]["rasi"])  # libra
+print(jhora_systems(chart.vedic)["panchanga"])
+print(build_strength_graph(chart.vedic).value("SB_SUN_TOTAL"))
+Path("natal.svg").write_text(render_vedic_svg(chart.vedic, language="zh-CN"), encoding="utf-8")
+Path("d9.svg").write_text(render_varga_chart(chart.vedic, "d9", language="zh-CN"), encoding="utf-8")
+Path("singapore.pdf").write_bytes(report_pdf(chart.vedic, fictional=True))
 ```
 
-## 包含什么
+## 命令行
 
-| 模块 | 内容 |
+```sh
+python -m twinsky_engine 1994-05-12T09:30 --lat 1.29 --lng 103.85 --gender female --summary
+python -m twinsky_engine 1994-05-12T09:30 --lat 1.29 --lng 103.85 --gender female --dual > chart.json
+python -m twinsky_engine 1994-05-12T09:30 --lat 1.29 --lng 103.85 --gender female --pdf chart.pdf
+python -m twinsky_engine 1985-12-01T23:40 --lat 40.71 --lng -74.01 --gender male \
+    --match 1994-05-12T09:30 --match-lat 1.29 --match-lng 103.85
+```
+
+输入出生地当地钟表时间，不加 UTC 偏移。可用 `--timezone` 明确指定 IANA 时区，省略时按坐标离线推算。命令行生成 PDF 时会拒绝覆盖已有文件。**JSON 和 PDF 包含出生时间与经纬度，公开交流请使用虚构命例。**
+
+## 计算范围
+
+| 功能 | 接口和内容 |
 |---|---|
-| 八字 | 四柱（月柱按精确节气）、藏干、十神、司令；大运（含起运岁数）、流年、小运；流月流日日历 |
-| 真太阳时 | 经度时差（默认）、标准时、经度加均时差；IANA 时区，含历史夏令时 |
-| 36 分合婚 | 按双方本命月亮（True Chitra 岁差）计算八项：Varna、Vashya、Tara、Yoni、Graha Maitri、Gana、Bhakoot、Nadi |
-| 盘图 | 八字盘与细节的 SVG |
-| `twinsky_engine.ephemeris` | 与 pyswisseph 接口兼容的子集，基于 Skyfield + NASA JPL DE440，可单独使用 |
+| 八字 | `bazi_chart` 提供四柱、藏干、十神、司令、格局、起运、大运、小运。用 `annual_years` 指定含首尾的流年区间。流月、流日见 `twinsky_engine.bazi` |
+| 八字补充 | `bazi_supplement` 提供纳音、长生、旬空、神煞和查表依据 |
+| 印占 | `vedic_chart` 返回 D1、另外 19 张分盘、宫位、宫主、星宿、Karaka、Avastha、Yoga 和 Vimshottari 三级运期 |
+| 附加系统 | `jhora_systems` 提供五支历、Arudha、Pinda、Vaiseshikamsa、其余 11 套运期和 Kalachakra 参数 |
+| 力量 | `build_strength_graph` 单独返回六力、Ishta/Kashta、宫力和四组 Vimsopaka，可查分项和公式 |
+| 时间 | `transit_snapshot` 计算行运，`twinsky_engine.time_range.analyze_time_range` 比较出生时段内的稳定项和变化 |
+| 合盘 | `ashtakoota` 按精确出生时刻计算 36 分合婚。`pair_ashtakoota` 接收双方双盘，`cross_chart_facts` 计算跨盘关系 |
+| 绘图 | `render_bazi_chart`、`render_vedic_svg` 和 `render_varga_chart` 绘制盘面。`render_vedic_chart` 另附 HTML 运期卡片 |
 
-## TwinSky 在此之上做了什么
+报告使用英文和梵文转写，采用 TwinSky 独立版式。JHora 8 用于数值对照。Moola 运期在部分并列情形下仍有排序差异。程序间计算一致不能证明预测有效。计算不需要账号、AI 服务或 Swiss Ephemeris。
 
-引擎负责算出盘；[TwinSky](https://twinsky-ai.com/?utm_source=github&utm_medium=readme_zh&utm_campaign=engine) 是在它之上的完整产品：
+## 测试
 
-- **一个问题，两套体系**：八字看整体格局与阶段，印度占星用分盘和大运细看你问的那个领域。
-- **回答可以核对**：AI 读的是算好的盘，每个判断都能点开看到依据。
-- **免费开始**：排盘、每日运势、择日和入门资料都免费；向 AI 提问用点数，注册就送。
-- 支持简体中文、繁體中文、English、日本語、한국어。
-
-**[去免费排盘 →](https://twinsky-ai.com/?utm_source=github&utm_medium=readme_zh&utm_campaign=engine)**
-
-## 安装
-
-```bash
-pip install git+https://github.com/lllgjskdk/twinsky-engine
-python -m twinsky_engine.fetch    # 只需一次：下载 DE440 节选（约 80 MB），合婚与星历要用
+```sh
+python -m pip install -e '.[test]'
+python -m twinsky_engine.fetch
+python -m pytest -q
 ```
 
-只排八字不需要下载星历。
+没有星历时，相关测试会跳过。公开测试使用虚构命例，覆盖 20 张盘和样张中每个小运的起始日期。
 
-## 许可
-
-MIT，© 2026 Dreamie Tech Limited，可用于闭源与商业产品。八字与合婚是传统的解读体系；本引擎负责把它们算准，不代表预测必然成立，请勿据此做医疗、法律或投资决定。由 [TwinSky](https://twinsky-ai.com/?utm_source=github&utm_medium=readme_zh&utm_campaign=engine) 团队制作。
+[MIT 许可](LICENSE) · [第三方说明](THIRD_PARTY_NOTICES.md) · © 2026 Dreamie Tech Limited

@@ -3,8 +3,8 @@
 八项与满分：Varna 1、Vashya 2、Tara 3、Yoni 4、Graha Maitri 5、Gana 6、Bhakoot 7、Nadi 8。
 Varna、Tara、Gana、Bhakoot、Nadi 沿用 vendor/dashaflow/matchmaking.py 的算法；Yoni、Vashya、
 Graha Maitri 用下方三张表（vendor 的这三项与 AstroSage 不符，不调用）。20 对虚构资料在 AstroSage
-逐项核对一致，见 the TwinSky app's test fixtures 与
-the TwinSky app's research note。
+逐项核对一致，见 tests/fixtures/astrosage_ashtakoota_pairs.json 与
+docs/research/ashtakoota-astrosage-tables-2026-10-18.md。
 
 只给分数与分项，不给"宜／不宜"之类的传统分档结论。传统上分男方（groom）与女方（bride）；
 同性双方按两个方向各算一次。出生时间只精确到日期或时段时，取出生当天整天，月亮在这段时间里
@@ -175,3 +175,123 @@ def _details(groom: dict[str, Any], bride: dict[str, Any]) -> dict[str, str]:
     }
 
 
+def _moon_segments(vedic) -> list[dict[str, Any]]:
+    """月亮的候选位置：时间精确时就是本命月亮；否则为出生当天按八项归类切开的各段。"""
+    try:
+        exact = birth_precision(vedic.birth) in {BirthPrecision.MINUTE, BirthPrecision.SECOND}
+    except (AttributeError, ValueError):
+        exact = False
+    if exact:
+        moon = vedic.grahas["moon"]
+        natal = ids.RASIS.index(str(moon["rasi"])) * 30 + float(moon["degree"])
+        return [{"place": moon_place(natal), "start": None, "end": None}]
+    # A coarse-time chart withholds the Moon; recompute it across the whole birth day instead.
+    import pytz
+    from twinsky_engine._vendor.dashaflow.astronomy import graha_longitude, julian_day
+    from twinsky_engine._vendor.dashaflow.calculation_profile import CalculationProfile
+    from twinsky_engine._vendor.dashaflow.swiss_state import SWISS_LOCK
+    from .vedic import _chart_engine_config
+
+    config = _chart_engine_config(vedic)
+    zone = pytz.timezone(config.timezone)
+    profile = CalculationProfile(config.node_type, config.karaka_scheme, config.varga_profile)
+    day = vedic.birth.raw_datetime.date()
+    start = zone.localize(datetime(day.year, day.month, day.day))
+    end = zone.localize(datetime(day.year, day.month, day.day) + timedelta(days=1))
+
+    def longitude(moment: datetime) -> float:
+        return graha_longitude(julian_day(moment), "Moon", profile, config.ephe_path, config.require_swiss_ephemeris)
+
+    def key(lon: float) -> tuple[str, str, str]:
+        place = moon_place(lon)
+        return place["rasi"], place["nakshatra"], place["vashya"]
+
+    with SWISS_LOCK:
+        edges, low = [start], start
+        # The Moon advances about 12-15 degrees a day, so a six-hour step crosses at most one
+        # star, sign or Vashya half; bisect each change to the minute.
+        while low < end:
+            high = min(low + timedelta(hours=6), end)
+            if key(longitude(low)) != key(longitude(high)):
+                left, right = low, high
+                while right - left > timedelta(minutes=1):
+                    middle = left + (right - left) / 2
+                    left, right = (middle, right) if key(longitude(middle)) == key(longitude(left)) else (left, middle)
+                edges.append(right)
+            low = high
+        edges.append(end)
+        segments = []
+        for left, right in zip(edges, edges[1:]):
+            segments.append({"place": moon_place(longitude(left + (right - left) / 2)),
+                             "start": left.strftime("%H:%M"), "end": "24:00" if right == end else right.strftime("%H:%M")})
+    return segments
+
+
+def pair_ashtakoota(current, secondary) -> dict[str, Any]:
+    """两名命主（ChartBundle）的 36 分对照；同性按两个方向各算一次，时间不确定时给范围。"""
+    genders = {scope: str(bundle.vedic.birth.gender or "").strip().lower()
+               for scope, bundle in (("current", current), ("secondary", secondary))}
+    if genders["current"] in {"male", "female"} and genders["current"] != genders["secondary"] \
+            and genders["secondary"] in {"male", "female"}:
+        groom = "current" if genders["current"] == "male" else "secondary"
+        orientations = [(groom, "secondary" if groom == "current" else "current")]
+    else:
+        orientations = [("current", "secondary"), ("secondary", "current")]
+    moons = {"current": _moon_segments(current.vedic), "secondary": _moon_segments(secondary.vedic)}
+    directions = []
+    for groom, bride in orientations:
+        combos = []
+        for g_segment, b_segment in product(moons[groom], moons[bride]):
+            g, b = g_segment["place"], b_segment["place"]
+            scores = score(g["longitude"], b["longitude"])
+            combos.append({"scores": scores, "total": sum(scores.values()), "details": _details(g, b)})
+        first = combos[0]
+        kutas = []
+        for key, name, maximum in KUTAS:
+            values = [combo["scores"][key] for combo in combos]
+            kutas.append({"key": key, "name": name, "max": maximum, "score": first["scores"][key],
+                          "low": min(values), "high": max(values),
+                          "detail": first["details"][key] if len(combos) == 1 else None})
+        totals = [combo["total"] for combo in combos]
+        directions.append({"groom": groom, "bride": bride, "kutas": kutas, "total": first["total"],
+                           "low": min(totals), "high": max(totals), "max": MAX_TOTAL,
+                           "combinations": len(combos)})
+    return {
+        "method": METHOD,
+        "standard": "AstroSage Guna Milan",
+        "same_sex": len(orientations) == 2,
+        "time_uncertain": [scope for scope, segments in moons.items() if segments[0]["start"] is not None],
+        "moons": {scope: [{**segment["place"], "start": segment["start"], "end": segment["end"]}
+                          for segment in segments] for scope, segments in moons.items()},
+        "directions": directions,
+    }
+
+
+def ashtakoota_claim(result: dict[str, Any], names: dict[str, str]) -> str:
+    """供 AI 读取的一句话事实；双方称呼由调用方给出（当前命主／第二命主）。"""
+    parts = []
+    for direction in result["directions"]:
+        total = _range_text(direction["low"], direction["high"])
+        items = "、".join(
+            f"{kuta['name']} {_range_text(kuta['low'], kuta['high'])}/{kuta['max']}"
+            + (f"（{kuta['detail']}）" if kuta["detail"] else "")
+            for kuta in direction["kutas"]
+        )
+        lead = (f"以{names[direction['groom']]}为男方、{names[direction['bride']]}为女方" if result["same_sex"]
+                else f"{names[direction['groom']]}为男方、{names[direction['bride']]}为女方")
+        parts.append(f"{lead}，总分 {total}/{direction['max']}；分项（括号内男方在前）{items}")
+    moons = "；".join(
+        f"{names[scope]}月亮 " + " 或 ".join(
+            f"{RASI_ZH[item['rasi']]} {item['nakshatra_name']}"
+            + (f"（当天 {item['start']}–{item['end']}）" if item["start"] else f" 第 {item['pada']} 足")
+            for item in segments)
+        for scope, segments in result["moons"].items())
+    uncertain = "、".join(names[scope] for scope in result["time_uncertain"])
+    note = f"{uncertain}出生时间不确定，分数按当天月亮可能所在的位置给出范围。" if uncertain else ""
+    return (f"印度传统 36 分合婚（Ashtakoota，按 AstroSage 算法，比较双方本命月亮）："
+            f"{'。'.join(parts)}。{moons}。{note}")
+
+
+def _range_text(low: float, high: float) -> str:
+    fmt = lambda value: f"{value:g}"
+    return fmt(low) if low == high else f"{fmt(low)}–{fmt(high)}"

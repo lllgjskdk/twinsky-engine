@@ -199,7 +199,7 @@ PANCHANG_YOGA_NAMES = [
     "Vishkambha", "Priti", "Ayushman", "Saubhagya", "Shobhana",
     "Atiganda", "Sukarma", "Dhriti", "Soola", "Ganda",
     "Vriddhi", "Dhruva", "Vyaghata", "Harshana", "Vajra",
-    "Siddhi", "Vyatipata", "Variyan", "Parigha", "Shiva",
+    "Siddhi", "Vyatipata", "Variyan", "Parigha", "Siva",
     "Siddha", "Sadhya", "Shubha", "Sukla", "Brahma",
     "Indra", "Vaidhriti",
 ]

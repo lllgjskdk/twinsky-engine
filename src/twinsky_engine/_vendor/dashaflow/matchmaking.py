@@ -128,7 +128,7 @@ def calc_graha_maitri(m_sign, f_sign):
     f_lord = SIGN_LORDS[f_sign]
     m_to_f = check_friendship(m_lord, f_lord)
     f_to_m = check_friendship(f_lord, m_lord)
-    
+
     total = m_to_f + f_to_m
     if total == 2.0: return 5.0
     if total == 1.5: return 4.0
@@ -430,7 +430,7 @@ def calculate_ashtakoot(male_moon_lon: float, female_moon_lon: float,
     f_nak = get_nakshatra(female_moon_lon)
     m_nak_idx = m_nak["index"]
     f_nak_idx = f_nak["index"]
-    
+
     m_sign_idx = int((male_moon_lon % 360) / 30)
     f_sign_idx = int((female_moon_lon % 360) / 30)
     m_sign = ZODIAC_SIGNS[m_sign_idx]
@@ -446,7 +446,7 @@ def calculate_ashtakoot(male_moon_lon: float, female_moon_lon: float,
         "Bhakoot": calc_bhakoot(m_sign, f_sign),
         "Nadi": calc_nadi(m_nak_idx, f_nak_idx),
     }
-    
+
     total_score = sum(scores.values())
 
     # Additional kutas

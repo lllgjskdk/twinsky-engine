@@ -8,29 +8,27 @@ boundary can change the score within a day.
 
 from __future__ import annotations
 
-import threading
+from ._vendor.dashaflow.swiss_state import SWISS_LOCK
 from typing import Any
 
 import pytz
 
 from . import ephemeris as swe
 from .ashtakoota import KUTAS, MAX_TOTAL, METHOD, _details, moon_place, score
-from .fetch import default_ephemeris_path
 from .schema import BirthInput
 
 FLAGS = swe.FLG_SWIEPH | swe.FLG_SIDEREAL | swe.FLG_TRUEPOS | swe.FLG_SPEED
-# The ephemeris keeps its path and sidereal mode in module state, like Swiss Ephemeris.
-_LOCK = threading.Lock()
 
 
 def moon_longitude(value: BirthInput, timezone: str, *, ephemeris_path: str | None = None) -> float:
     """The natal Moon's sidereal longitude in degrees (True Chitra ayanamsa)."""
+    from .fetch import default_ephemeris_path
     zone = pytz.timezone(timezone)
     raw = value.raw_datetime
     local = zone.localize(raw, is_dst=None) if raw.tzinfo is None else raw.astimezone(zone)
     utc = local.astimezone(pytz.utc)
     hour = utc.hour + utc.minute / 60 + (utc.second + utc.microsecond / 1e6) / 3600
-    with _LOCK:
+    with SWISS_LOCK:
         swe.set_ephe_path(str(ephemeris_path or default_ephemeris_path()))
         swe.set_sid_mode(swe.SIDM_TRUE_CITRA)
         position, _ = swe.calc_ut(swe.julday(utc.year, utc.month, utc.day, hour, swe.GREG_CAL), swe.MOON, FLAGS)

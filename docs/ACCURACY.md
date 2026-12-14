@@ -1,6 +1,6 @@
 # Accuracy
 
-Everything here is exported unchanged from the TwinSky app; `tests/golden.json` proves the package gives the app's results.
+[`tests/golden.json`](../tests/golden.json) records four fictional BaZi charts, four Moon positions and two matching scores from TwinSky. The [Jyotish comparison notes](JHORA_PARITY.md) describe the additional checks and limitations. Agreement on calculated positions does not establish predictive accuracy.
 
 ## BaZi
 
